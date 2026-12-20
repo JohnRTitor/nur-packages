@@ -19,7 +19,8 @@
   # flakeModules = { }; # flake-parts modules
   overlays = import ./overlays; # nixpkgs overlays
 
-  example-package = pkgs.callPackage ./pkgs/example-package { };
-  # some-qt5-package = pkgs.libsForQt5.callPackage ./pkgs/some-qt5-package { };
-  # ...
+  rust-anything = pkgs.callPackage ./pkgs/rust-anything { };
+  opera = pkgs.callPackage ./pkgs/opera { };
+  microcode-amd-platomav = pkgs.callPackage ./pkgs/microcode-amd-platomav { };
+  plasma-xdg-menu-schemas = pkgs.callPackage ./pkgs/plasma-xdg-menu-schemas { };
 }
