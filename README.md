@@ -1,37 +1,79 @@
-# nur-packages-template
-
-**A template for [NUR](https://github.com/nix-community/NUR) repositories**
-
-## Setup
-
-1. Click on [Use this template](https://github.com/nix-community/nur-packages-template/generate) to start a repo based on this template. (Do _not_ fork it.)
-2. Add your packages to the [pkgs](./pkgs) directory and to
-   [default.nix](./default.nix)
-   * Remember to mark the broken packages as `broken = true;` in the `meta`
-     attribute, or travis (and consequently caching) will fail!
-   * Library functions, modules and overlays go in the respective directories
-3. Choose your CI: Depending on your preference you can use github actions (recommended) or [Travis ci](https://travis-ci.com).
-   - Github actions: Change your NUR repo name and optionally add a cachix name in [.github/workflows/build.yml](./.github/workflows/build.yml) and change the cron timer
-     to a random value as described in the file
-   - Travis ci: Change your NUR repo name and optionally your cachix repo name in 
-   [.travis.yml](./.travis.yml). Than enable travis in your repo. You can add a cron job in the repository settings on travis to keep your cachix cache fresh
-5. Change your travis and cachix names on the README template section and delete
-   the rest
-6. [Add yourself to NUR](https://github.com/nix-community/NUR#how-to-add-your-own-repository)
-
-## README template
-
 # nur-packages
 
 **My personal [NUR](https://github.com/nix-community/NUR) repository**
 
-<!-- Remove this if you don't use github actions -->
-![Build and populate cache](https://github.com/<YOUR-GITHUB-USER>/nur-packages/workflows/Build%20and%20populate%20cache/badge.svg)
+[![Build and populate cache](https://github.com/JohnRTitor/nur-packages/workflows/Build%20and%20populate%20cache/badge.svg)](https://github.com/JohnRTitor/nur-packages/actions)
+[![Cachix Cache](https://img.shields.io/badge/cachix-johnrtitor-blue.svg)](https://johnrtitor.cachix.org)
 
-<!--
-Uncomment this if you use travis:
+## Packages
 
-[![Build Status](https://travis-ci.com/<YOUR_TRAVIS_USERNAME>/nur-packages.svg?branch=master)](https://travis-ci.com/<YOUR_TRAVIS_USERNAME>/nur-packages)
--->
-[![Cachix Cache](https://img.shields.io/badge/cachix-<YOUR_CACHIX_CACHE_NAME>-blue.svg)](https://<YOUR_CACHIX_CACHE_NAME>.cachix.org)
+| Attribute | Description |
+|---|---|
+| `rust-anything` | MCP server for rewriting apps to Rust, one piece at a time |
+| `opera` | Opera browser (unfree), latest stable with an update script |
+| `microcode-amd-platomav` | AMD CPU microcode image from platomav's CPUMicrocodes (unfree) |
+| `plasma-xdg-menu-schemas` | XDG menu definitions from Plasma Workspace |
 
+## Usage
+
+### NUR
+
+```nix
+{
+  inputs.nur.url = "github:nix-community/NUR";
+}
+```
+
+then use `nur.repos.JohnRTitor.<package>`. Unfree packages still require
+`nixpkgs.config.allowUnfree = true`.
+
+### Flake
+
+```nix
+{
+  inputs.nur-packages.url = "github:JohnRTitor/nur-packages";
+  inputs.nur-packages.inputs.nixpkgs.follows = "nixpkgs";
+}
+```
+
+and use `inputs.nur-packages.packages.${system}.<package>`.
+
+### Overlay
+
+```nix
+{
+  inputs.nur-packages.url = "github:JohnRTitor/nur-packages";
+  inputs.nur-packages.inputs.nixpkgs.follows = "nixpkgs";
+}
+```
+
+then add the overlay:
+
+```nix
+nixpkgs.overlays = [ inputs.nur-packages.overlay ];
+```
+
+and use `pkgs.<package>`.
+
+### Non-flake
+
+```sh
+nix-build -A rust-anything
+```
+
+For unfree packages:
+
+```sh
+NIXPKGS_ALLOW_UNFREE=1 nix-build -A opera
+```
+
+## Updating
+
+Packages that upstream a release carry an update script:
+
+```sh
+nix run nixpkgs#nix-update -- --flake . <package>
+```
+
+`opera` has its own `pkgs/opera/update.sh` because Opera publishes many
+platform-specific versions under the same directory listing.
