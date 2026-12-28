@@ -166,6 +166,10 @@ stdenv.mkDerivation (finalAttrs: {
   pname = "rscode";
   inherit version src;
 
+  patches = [
+    ./pr-1693-webview-wayland-clipboard.patch
+  ];
+
   cargoRoot = "native";
   inherit cargoDeps;
 

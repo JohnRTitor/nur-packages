@@ -1,11 +1,11 @@
 {
-  "version": "1.151.0.5",
+  "version": "1.151.0.6",
   "vscodeVersion": "1.151.0",
   "rscode": {
     "owner": "rokartur",
     "repo": "rscode",
-    "rev": "v1.151.0.5",
-    "hash": "sha256-i9qQsPZWg1bEHDz/QDPXWEbPnbqrvfLi4RY6O2j7fZM="
+    "rev": "v1.151.0.6",
+    "hash": "sha256-jhO/Wiyg673R6WSGbaibWx/McXlorxULx6cQ8uHuZSM="
   },
   "vscode": {
     "owner": "microsoft",
@@ -35,7 +35,7 @@
     "rootHash": "sha256-bXTM1mlz2LlfOgU/O8ZH9XWHj9uuOuAMJiVV/KNOkfY=",
     "buildHash": "sha256-n8MpbCHedAftNa7Vd08NYaDtgKv/hG1NRkc1U1AGhww="
   },
-  "cargoVendorHash": "sha256-Wb7tRaoYZC06bB2Jhd/F61doSSDjvNuEfs95OjenMJk=",
+  "cargoVendorHash": "sha256-V1t6efrnjMy0sZVi7PqxI808vjmvBxJBXJlQS2BLXM8=",
   "builtinExtensions": {
     "ms-vscode.js-debug-companion": {
       "version": "1.1.3",
