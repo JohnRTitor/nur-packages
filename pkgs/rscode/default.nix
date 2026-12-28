@@ -15,7 +15,6 @@
   clang,
   cmake,
   python3,
-  nodejs-slim_24,
   nodejs_24,
   pnpm_12,
   bun,
@@ -30,6 +29,7 @@
   libsecret,
   dbus,
   alsa-lib,
+  krb5,
   fontconfig,
   freetype,
   libxkbcommon,
@@ -176,7 +176,7 @@ stdenv.mkDerivation (finalAttrs: {
     pnpm
     bunPackage
     zigPackage
-    nodejs-slim_24
+    nodejs_24
     python3
     pkg-config
     clang
@@ -322,33 +322,20 @@ PY
 
     cp -r --no-preserve=mode ${vscodeSrc} "$VSCODE_SRC"
 
+    export PATH=${nodejs_24}/bin:$PATH
     export npm_config_nodedir=${nodejs_24}
     export npm_config_node_gyp=${node-gyp}/bin/node-gyp
     export NODE_GYP=${node-gyp}/bin/node-gyp
 
-    setup_pnpm_store() {
-      local store_tar="$1"
-      export STORE_PATH="$(mktemp -d)"
-      tar --zstd -xf "$store_tar/pnpm-store.tar.zst" -C "$STORE_PATH"
-      chmod -R +w "$STORE_PATH"
-      if [ -f "$STORE_PATH/v11/index.db.sql" ]; then
-        sqlite3 "$STORE_PATH/v11/index.db" < "$STORE_PATH/v11/index.db.sql"
-        rm "$STORE_PATH/v11/index.db.sql"
-      fi
-      pnpm config set store-dir "$STORE_PATH"
-      pnpm config set reporter append-only
-      pnpm config set package-import-method clone-or-copy
-    }
+    export pnpm_config_pm_on_fail=ignore
+    export pnpm_config_trust_lockfile=true
+    export pnpm_config_side_effects_cache=false
+    export pnpm_config_update_notifier=false
+    export pnpm_config_force_ignores_platform=true
 
-    setup_pnpm_store ${vscodePnpmDeps}
-    pushd "$VSCODE_SRC"
-    pnpm install --offline --ignore-scripts --frozen-lockfile --force
-    popd
-
-    setup_pnpm_store ${vscodeBuildPnpmDeps}
-    pushd "$VSCODE_SRC/build"
-    pnpm install --offline --ignore-scripts --frozen-lockfile --force
-    popd
+    source ${./pnpm-install.sh}
+    pnpm_install_from_store ${vscodePnpmDeps} "$VSCODE_SRC"
+    pnpm_install_from_store ${vscodeBuildPnpmDeps} "$VSCODE_SRC/build"
 
     # Build native Node modules that are shipped (N-API).
     for pkg in \
@@ -358,7 +345,7 @@ PY
       if [ -d "$pkg" ]; then
         echo "building native module $pkg"
         pushd "$pkg"
-        node-gyp rebuild --nodedir=${nodejs_24}
+        ${nodejs_24}/bin/node ${node-gyp}/bin/node-gyp rebuild --nodedir=${nodejs_24}
         popd
       else
         echo "ERROR: expected native module dir not found: $pkg" >&2
