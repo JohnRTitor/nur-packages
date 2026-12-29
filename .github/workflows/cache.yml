@@ -31,7 +31,7 @@ jobs:
       targets: ${{ steps.set-matrix.outputs.targets }}
       has_targets: ${{ steps.set-matrix.outputs.has_targets }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Setup nix
         uses: DeterminateSystems/determinate-nix-action@main
@@ -55,7 +55,7 @@ jobs:
         target: ${{ fromJson(needs.prepare-matrix.outputs.targets) }}
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: |
             .github/actions
@@ -71,7 +71,7 @@ jobs:
       - name: Setup magic nix cache
         uses: DeterminateSystems/magic-nix-cache-action@main
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install required packages
         run: |
@@ -86,7 +86,7 @@ jobs:
 
       - name: Upload build logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cache-logs-${{ strategy.job-index }}-${{ matrix.target.name || 'unknown' }}
           path: |
