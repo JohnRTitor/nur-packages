@@ -21,7 +21,7 @@
   },
   "electronHeaders": {
     "url": "https://github.com/electron/electron/releases/download/v43.8.3/electron.d.ts",
-    "hash": "sha256-1DL9VpCgU8jg2C9SiXTQ222+OO64Z/35Vqy45wGxF7Q="
+    "hash": "sha256-eC9HvWAT+n0MlkDyzji1R1m6mZyj9QcHEeXNRucmhp0="
   },
   "tsrs": {
     "version": "7.1.0",
