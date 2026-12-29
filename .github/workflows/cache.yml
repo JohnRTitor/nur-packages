@@ -20,7 +20,7 @@ permissions:
 
 env:
   CACHIX_CACHE_NAME: "johnrtitor"
-  REQUIRED_PACKAGES: cachix
+  REQUIRED_PACKAGES: cachix nushell
 
 jobs:
   prepare-matrix:
@@ -36,8 +36,8 @@ jobs:
       - name: Setup nix
         uses: DeterminateSystems/determinate-nix-action@main
 
-      - name: Setup Nushell
-        uses: hustcer/setup-nu@v3
+      - name: Install Nushell
+        run: nix profile add nixpkgs#nushell
 
       - name: Filter cache targets
         id: set-matrix
@@ -72,9 +72,6 @@ jobs:
         uses: DeterminateSystems/magic-nix-cache-action@main
 
       - uses: actions/checkout@v5
-
-      - name: Setup Nushell
-        uses: hustcer/setup-nu@v3
 
       - name: Install required packages
         run: |

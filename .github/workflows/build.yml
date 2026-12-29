@@ -72,8 +72,8 @@ jobs:
             experimental-features = nix-command flakes
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup Nushell
-        uses: hustcer/setup-nu@v3
+      - name: Install Nushell
+        run: nix profile add nixpkgs#nushell
 
       - name: Generate CI matrix
         id: set-matrix
