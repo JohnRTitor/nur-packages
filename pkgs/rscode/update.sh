@@ -1,115 +1,83 @@
 #!/usr/bin/env nix-shell
-#!nix-shell -i bash -p bash coreutils curl jq nix nix-prefetch-github gnused
+#!nix-shell -i bash -p bash coreutils curl jq gnused nix nix-update common-updater-scripts
 set -euo pipefail
 
 pkg_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-sources_json="$pkg_dir/sources.json"
+sources_file="$pkg_dir/sources.json"
 
-json_get() { jq -r "$1" "$sources_json"; }
-json_set() {
-  local tmp
-  tmp="$(mktemp)"
-  jq "$@" "$sources_json" > "$tmp"
-  mv "$tmp" "$sources_json"
+github() {
+  curl -fsSL ${GITHUB_TOKEN:+-H "Authorization: Bearer $GITHUB_TOKEN"} "https://api.github.com/repos/$1"
 }
 
-prefetch_github() {
-  local owner="$1" repo="$2" rev="$3"
-  nix-prefetch-github "$owner" "$repo" --rev "$rev" --json | jq -r '.hash'
+latestVersion=$(github rokartur/rscode/releases/latest | jq -er '.tag_name | ltrimstr("v")')
+currentVersion=$(jq -r '.version' "$sources_file")
+
+echo "latest  version: $latestVersion"
+echo "current version: $currentVersion"
+
+if [[ "${UPDATE_NIX_FORCE:-}" != "1" && "$latestVersion" == "$currentVersion" ]]; then
+  echo "package is up-to-date"
+  exit 0
+fi
+
+rev=$(github "rokartur/rscode/commits/v$latestVersion" | jq -er '.sha')
+port="https://raw.githubusercontent.com/rokartur/rscode/v$latestVersion/port"
+vscode="https://raw.githubusercontent.com/microsoft/vscode/${latestVersion%.*}"
+
+# Update rscode source
+rscode_prefetch=$(nix --extra-experimental-features 'nix-command flakes' store prefetch-file --unpack --json \
+  "https://github.com/rokartur/rscode/archive/v${latestVersion}.tar.gz" | jq -r '.hash')
+vscode_prefetch=$(nix --extra-experimental-features 'nix-command flakes' store prefetch-file --unpack --json \
+  "https://github.com/microsoft/vscode/archive/refs/tags/${latestVersion%.*}.tar.gz" | jq -r '.hash')
+
+tmp=$(mktemp)
+jq \
+  --arg version "$latestVersion" \
+  --arg rev "v$latestVersion" \
+  --arg rscodeHash "$rscode_prefetch" \
+  --arg vscodeRev "${latestVersion%.*}" \
+  --arg vscodeHash "$vscode_prefetch" \
+  '.version=$version | .rscode.rev=$rev | .rscode.hash=$rscodeHash | .vscode.rev=$vscodeRev | .vscode.hash=$vscodeHash' \
+  "$sources_file" > "$tmp"
+mv "$tmp" "$sources_file"
+
+# TSRS + extensions (linux targets)
+tsrsVersion=$(curl -fsSL "$port/tools/tsrs/package.ts" | sed -nE "s/^const version = '(.*)';$/\1/p")
+extensions=$(
+  curl -fsSL "$vscode/product.json" "$port/product.json" \
+    | jq -r '(.builtInExtensions // .portBuiltInExtensions)[] | "\(.name) \(.version)"'
+)
+
+collect_platform() {
+  local target="$1" tsrsTarget="$2" name version api release hash
+  {
+    curl -fsSL "https://registry.npmjs.org/@tsrs/$tsrsTarget/$tsrsVersion" \
+      | jq '{ tsrs: (.dist | { url: .tarball, hash: .integrity }) }'
+    while read -r name version; do
+      api="https://open-vsx.org/api/${name/.//}"
+      release=$(curl -fsSL "$api/$target/$version" 2> /dev/null || curl -fsSL "$api/$version")
+      hash=$(curl -fsSL "$(jq -er '.files.sha256' <<< "$release")" | cut -d ' ' -f1)
+      hash=$(nix hash convert --hash-algo sha256 --to sri "$hash")
+      jq --arg name "$name-$version.vsix" --arg hash "$hash" '{ $name, url: .files.download, $hash }' <<< "$release"
+    done <<< "$extensions" | jq -s '{ extensions: . }'
+  } | jq -s add
 }
 
-fake_hash="sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+linuxX64=$(collect_platform linux-x64 linux-x64-gnu)
+linuxArm64=$(collect_platform linux-arm64 linux-arm64-gnu)
 
-extract_got_hash() {
-  sed -n 's/.*got:[[:space:]]*//p' "$1" | tail -n1 | tr -d '[:space:]'
-}
+tmp=$(mktemp)
+jq \
+  --arg tsrsVersion "$tsrsVersion" \
+  --argjson x64 "$linuxX64" \
+  --argjson arm64 "$linuxArm64" \
+  '.tsrs.version=$tsrsVersion
+   | .tsrs["x86_64-linux"]=$x64.tsrs
+   | .tsrs["aarch64-linux"]=$arm64.tsrs
+   | .extensions["x86_64-linux"]=$x64.extensions
+   | .extensions["aarch64-linux"]=$arm64.extensions' \
+  "$sources_file" > "$tmp"
+mv "$tmp" "$sources_file"
 
-build_attr() {
-  local attr="$1" log="$2"
-  (cd "$pkg_dir/../.." && nix build --impure --no-link --expr "(import ./default.nix { pkgs = import <nixpkgs> {}; }).rscode.${attr}" 2>&1 | tee "$log") || true
-}
-
-version="${1:-}"
-if [ -z "$version" ]; then
-  version="$(curl -fsSL https://api.github.com/repos/rokartur/rscode/releases/latest | jq -r '.tag_name' | sed 's/^v//')"
-fi
-
-tmpdir=""
-
-echo "Updating rscode to $version" >&2
-
-# Update RSCode source
-old_version="$(json_get '.version')"
-rscode_rev="v${version}"
-rscode_hash="$(prefetch_github rokartur rscode "$rscode_rev")"
-json_set --arg v "$version" --arg rev "$rscode_rev" --arg hash "$rscode_hash" \
-  '.version=$v | .rscode.rev=$rev | .rscode.hash=$hash'
-
-# Determine matching VS Code version from RSCode release metadata if present.
-# Fallback: keep existing vscodeVersion unless explicitly passed as second arg.
-vscode_version="${2:-$(json_get '.vscodeVersion')}"
-if [ -n "${2:-}" ]; then
-  :
-else
-  # Try to read VS Code base version from RSCode's port/product.json in fetched source.
-  tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' EXIT
-  curl -fsSL "https://raw.githubusercontent.com/rokartur/rscode/${rscode_rev}/port/product.json" -o "$tmpdir/product.json" || true
-  curl -fsSL "https://raw.githubusercontent.com/rokartur/rscode/${rscode_rev}/README.md" -o "$tmpdir/README.md" || true
-  if [ -s "$tmpdir/README.md" ]; then
-    guessed="$(sed -n 's/.*VS Code \([0-9][0-9.]*\).*/\1/p' "$tmpdir/README.md" | head -n1)"
-    if [ -n "$guessed" ]; then
-      vscode_version="$guessed"
-    fi
-  fi
-fi
-
-echo "Using VS Code version $vscode_version" >&2
-vscode_hash="$(prefetch_github microsoft vscode "$vscode_version")"
-json_set --arg v "$vscode_version" --arg hash "$vscode_hash" \
-  '.vscodeVersion=$v | .vscode.rev=$v | .vscode.hash=$hash'
-
-# Recompute cargo vendor hash.
-json_set --arg h "$fake_hash" '.cargoVendorHash=$h'
-log="$(mktemp)"
-trap 'rm -rf "$tmpdir" "$log"' EXIT
-build_attr "cargoDeps" "$log"
-cargo_hash="$(extract_got_hash "$log")"
-if [ -z "$cargo_hash" ]; then
-  echo "Failed to compute cargo vendor hash. See $log" >&2
-  exit 1
-fi
-json_set --arg h "$cargo_hash" '.cargoVendorHash=$h'
-
-# Recompute pnpm deps hashes (root + build).
-json_set --arg h "$fake_hash" '.pnpmDeps.rootHash=$h | .pnpmDeps.buildHash=$h'
-log="$(mktemp)"
-build_attr "vscodePnpmDeps" "$log"
-root_hash="$(extract_got_hash "$log")"
-if [ -z "$root_hash" ]; then
-  echo "Failed to compute root pnpm deps hash. See $log" >&2
-  exit 1
-fi
-json_set --arg h "$root_hash" '.pnpmDeps.rootHash=$h'
-
-log="$(mktemp)"
-build_attr "vscodeBuildPnpmDeps" "$log"
-build_hash="$(extract_got_hash "$log")"
-if [ -z "$build_hash" ]; then
-  echo "Failed to compute build pnpm deps hash. See $log" >&2
-  exit 1
-fi
-json_set --arg h "$build_hash" '.pnpmDeps.buildHash=$h'
-
-cat >&2 <<EOF
-Updated $sources_json
-- rscode: $old_version -> $version
-- vscode: $vscode_version
-
-Manual follow-ups (may change between releases):
-- builtinExtensions versions/URLs/hashes (from RSCode port/product.json)
-- tsrs version/hashes
-- electronHeaders url/hash
-- ghosttyZigDeps pins/hashes (from libghostty-vt-sys build)
-- ghostty source rev/hash if RSCode bumped libghostty-vt
-EOF
+echo "Updated sources.json for rscode $latestVersion"
+echo "NOTE: cargoHash and pnpm hashes may still need refresh (run nix build / nix-update as needed)."
